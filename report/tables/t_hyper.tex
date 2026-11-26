@@ -1,0 +1,12 @@
+\begin{tabular}{@{}lp{1.4in}cc@{}}
+\toprule
+Model & Values tried & $Z_0$ & $f_r$\\
+\midrule
+Linear regression & none & -- & --\\
+Polynomial & degree 2--6 & 6 & 6\\
+Decision tree & max depth 4, 8, 12, 16, unlimited & 16 & unlimited\\
+Random forest & max depth 8, 12, unlimited & unlimited & unlimited\\
+SVR (RBF) & $C\in\{1,10,100\}$ & 100 & 100\\
+Neural network & hidden layers (32,32), (64,64), (64,64,32) & (64,64,32) & (64,64)\\
+\bottomrule
+\end{tabular}

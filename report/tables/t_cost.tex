@@ -1,0 +1,14 @@
+\begin{tabular}{@{}lccc@{\hspace{1.0em}}ccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Microstrip line $Z_0$} & \multicolumn{3}{c}{Patch antenna $f_r$}\\
+\cmidrule(r{0.8em}){2-4}\cmidrule(l){5-7}
+Model & Train (s) & Predict ($\mu$s) & File (MB) & Train (s) & Predict ($\mu$s) & File (MB)\\
+\midrule
+Linear regression & 0.003 & 0.8 & $<$0.01 & 0.003 & 0.8 & $<$0.01\\
+Polynomial & 0.008 & 1.1 & $<$0.01 & 0.079 & 3.1 & $<$0.01\\
+Decision tree & 0.012 & 1.0 & 0.22 & 0.023 & 1.3 & 0.25\\
+Random forest & 1.6 & 61.4 & 31.9 & 2.6 & 61.0 & 33.6\\
+SVR (RBF) & 3.7 & 5.7 & 0.01 & 7.8 & 20.3 & 0.02\\
+Neural network & 0.540 & 2.0 & 0.21 & 0.463 & 1.8 & 0.15\\
+\bottomrule
+\end{tabular}

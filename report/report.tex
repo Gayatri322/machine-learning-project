@@ -1,0 +1,293 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[letterpaper,left=0.8125in,right=0.8125in,top=1.0625in,bottom=1.0625in,columnsep=0.3125in]{geometry}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,array}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{titlesec}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{microtype}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.6ex plus .5ex minus .2ex}{1.0ex}
+\titlespacing*{\subsection}{0pt}{1.3ex plus .4ex minus .2ex}{0.8ex}
+\setlength{\parindent}{1.0em}\setlength{\parskip}{0pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\pagestyle{plain}
+\renewcommand{\arraystretch}{1.08}
+\newcommand{\repo}{\url{https://github.com/Gayatri322/machine-learning-project}}
+
+\begin{document}
+\twocolumn[{%
+\centering
+{\Large\bfseries Fast Machine Learning Surrogates for Microstrip Line Impedance and\\[2pt]
+Patch Antenna Resonant Frequency: A Comparison of Six Regression Models\par}
+\vspace{1.2em}
+{\large
+\begin{tabular}[t]{c@{\hspace{2.2em}}c@{\hspace{2.2em}}c}
+Madhesh S & Harsh Prabha Bhaina & Gayatri Supraja\\
+{\normalsize M26ECM506} & {\normalsize M26ECM503} & {\normalsize M26ECM505}\\
+{\normalsize\texttt{m26ecm506@iitj.ac.in}} & {\normalsize\texttt{m26ecm503@iitj.ac.in}} & {\normalsize\texttt{m26ecm505@iitj.ac.in}}
+\end{tabular}\par}
+\vspace{0.4em}
+{\normalsize Indian Institute of Technology Jodhpur\par}
+\vspace{1.6em}
+}]
+
+\begin{center}{\large\bfseries Abstract}\end{center}
+\vspace{-0.4em}
+\noindent Electromagnetic simulation of microstrip structures is accurate but slow when thousands of geometries must be evaluated during design. We study whether regression models can act as fast surrogates that predict the characteristic impedance $Z_0$ of a microstrip line and the resonant frequency $f_r$ of a rectangular patch antenna directly from geometry. We compare six model families (linear regression, polynomial regression, decision tree, random forest, support vector regression and a neural network) on 10,000 synthetic samples per problem generated from published analytical equations, under one train/validation/test protocol. On random test data, polynomial regression and SVR reach mean relative errors below 0.4\%, $R^2>0.9999$ and at least 98.8\% of predictions within 1\% of the true value, against 19\% ($Z_0$) and 9\% ($f_r$) mean error for the linear baseline; five repeated random splits give the same ranking with small spread. When the test set contains W/h values never seen in training, the ranking changes: polynomial regression becomes the worst model for $Z_0$ (mean error 157\%) while the neural network is the most reliable (8.4\%). Learning curves, ablations and a per-design prediction example complete the study. The data are synthetic and the surrogates are not yet validated against full-wave simulation, which is our main limitation. Code, checkpoints and a one-command reproduction script are released.
+
+\section{Introduction}
+Microstrip lines and patch antennas are basic building blocks of RF and microwave circuits. Their behaviour depends on a handful of geometric and material parameters: the strip width $W$, the substrate height $h$, the patch length $L$ and the relative permittivity $\epsilon_r$. Design tools such as HFSS and ADS evaluate these structures accurately, but optimisation loops that call them thousands of times become slow. Closed-form formulas are fast, yet they are approximations that hold only in limited ranges.
+
+A surrogate model trained on examples can return a prediction in microseconds, and the same recipe can be applied to any structure for which data exist. Balaji and Raghavan~\cite{balaji} showed that a neural network follows the impedance and resonant-frequency curves much better than linear regression. Their study, however, compares only these two models, plots results over W/h at a fixed $\epsilon_r$, and does not describe a held-out test set. It therefore leaves open which model family is most suitable, how much data each needs, and how the models behave outside the range they were trained on.
+
+We address these questions with the following contributions.
+\textbf{(i)}~A benchmark of six regression families on two problems under a single protocol with separate training, validation and test data, reporting MAE, maximum error, relative error, $R^2$ and tolerance accuracy.
+\textbf{(ii)}~An extrapolation experiment in which the test W/h range is absent from training; it changes the ranking of the models and shows that the best interpolating model can be the worst extrapolating one.
+\textbf{(iii)}~Repeated-split, learning-curve and ablation experiments (polynomial degree, network size, input features) that show how stable and data-hungry each model is.
+\textbf{(iv)}~A fully reproducible code base\footnote{\repo} with pinned environment, saved checkpoints, checksums and a one-command script.
+
+Section~2 reviews related work, Section~3 defines the problem, Sections~4 and~5 describe data and models, Section~6 reports experiments, Section~7 discusses results and limits, and Section~8 documents reproducibility.
+
+\section{Related Work}
+\textbf{Analytical models.} Closed-form design equations for microstrip lines are given by Gupta and Garg~\cite{gupta}; a design procedure for rectangular patches is in~\cite{singh}. These formulas are fast and are the source of our data, but they are approximations of the true fields and are valid only in limited ranges, for example $W/h\ge1$ for the impedance formula used here.
+
+\textbf{Neural networks for antennas.} Neural networks have been used to analyse and synthesise rectangular microstrip antennas~\cite{naser} and to design patches from specifications~\cite{singh}. Balaji and Raghavan~\cite{balaji} used the same analytical equations to train linear regression and a back-propagation network for several planar lines. We keep their problem definition and add four further model families, a larger multi-parameter dataset, an explicit validation and test protocol, and the experiments listed above.
+
+\textbf{Regression models.} We use standard, well-documented learners from scikit-learn~\cite{sklearn}: random forests~\cite{breiman}, support vector regression~\cite{smola} and multi-layer perceptrons trained by back-propagation~\cite{rumelhart}. They differ in how they interpolate and extrapolate, which is the property we study.
+
+\section{Problem Formulation}
+\subsection{Structures and equations}
+A microstrip line is a conducting strip of width $W$ on a dielectric substrate of height $h$ and relative permittivity $\epsilon_r$, above a ground plane. Part of the field lies in air and part in the substrate, so the line behaves as if it were filled with a medium of effective permittivity $\epsilon_\mathrm{eff}$. For $W/h\ge 1$ we use~\cite{gupta}
+\begin{align}
+\epsilon_\mathrm{eff} &= \tfrac{\epsilon_r+1}{2}+\tfrac{\epsilon_r-1}{2}\Big(1+\tfrac{12h}{W}\Big)^{-1/2},\\
+Z_0 &= \frac{120\pi}{\sqrt{\epsilon_\mathrm{eff}}\,\big(\tfrac{W}{h}+1.393+\tfrac23\ln(\tfrac{W}{h}+1.444)\big)}\ \Omega .
+\end{align}
+For a rectangular patch of width $W$ and length $L$ we use the procedure of~\cite{singh}: the fringing fields make the patch look longer by $\Delta L$ on each side, and the patch resonates when its effective length is half a wavelength,
+\begin{align}
+\Delta L &= 0.412\,h\,\frac{\epsilon_\mathrm{eff}+0.3}{\epsilon_\mathrm{eff}-0.258}\cdot\frac{W/h+0.264}{W/h+0.8},\\
+f_r &= \frac{c}{2\sqrt{\epsilon_\mathrm{eff}}\,(L+2\Delta L)}.
+\end{align}
+The expression for $\Delta L$ printed in~\cite{balaji} appears to omit the factor $(W/h+0.8)$ of the standard form; we use the standard form.
+
+\subsection{Regression task}
+Let $\mathbf{x}\in\mathbb{R}^d$ be the geometry and material parameters ($d=2$ for the line: W/h and $\epsilon_r$; $d=4$ for the patch: $W$, $L$, $h$ and $\epsilon_r$) and $y$ the quantity of interest ($Z_0$ or $f_r$). We learn a function $\hat f$ from examples $\{(\mathbf{x}_i,y_i)\}$ so that $\hat f(\mathbf{x})\approx y$ for new designs. This is a regression problem: the output is a continuous number, so exact-match accuracy is meaningless and we measure the size of the deviation instead (Sec.~5.3). The relationship is strongly non-linear: $Z_0$ falls roughly like $1/(W/h)$ at small W/h (Fig.~\ref{fig:curves}), which is why a straight-line model fails.
+
+\section{Dataset}
+\begin{table}[t]
+\centering\small
+\input{tables/t_data.tex}
+\caption{Ranges of the generated variables. Inputs are sampled uniformly; the target ranges are consequences of the formulas.}
+\label{tab:data}
+\end{table}
+All data are generated from Eqs.~(1)--(4); no measured or external data are used. Inputs are drawn uniformly at random with seed 42 inside the ranges of Table~\ref{tab:data}: W/h in $[1,10]$ and $\epsilon_r$ in $[2.2,12]$ (the range given in~\cite{balaji}) for the line; $h\in[0.5,3]$\,mm, $W/h\in[1,10]$ (so $W=(W/h)\,h$), $L\in[5,15]$\,mm and $\epsilon_r\in[2.2,12]$ for the patch. The ranges of $L$ and $h$ are our choice because~\cite{balaji} does not state them.
+
+Each problem has $N=10{,}000$ samples, shuffled and split 70/15/15 into 7,000 training, 1,500 validation and 1,500 test samples. The six CSV files occupy less than 1\,MB in total, so they are included in the repository; they are also recreated exactly by one script. Because the targets span a wide range, relative errors are largest where the target is small, for example $Z_0$ below $15\,\Omega$ at high $\epsilon_r$ and large W/h.
+
+\section{Methods}
+\subsection{Models}
+\textbf{Linear regression} fits a hyperplane and is the baseline. \textbf{Polynomial regression} expands the inputs into all monomials up to a chosen degree and fits them linearly; it is very accurate for smooth functions but can oscillate outside the fitted range. A \textbf{decision tree} recursively splits the input space and predicts the mean target of each region, giving piecewise-constant output; a \textbf{random forest}~\cite{breiman} averages 200 such trees trained on bootstrap samples. \textbf{Support vector regression}~\cite{smola} with a radial-basis kernel fits a smooth function that ignores errors below a tolerance $\epsilon$ ($0.01$ on the standardised target). The \textbf{neural network} is a multi-layer perceptron with ReLU units trained by back-propagation~\cite{rumelhart} (Adam optimiser, up to 3000 iterations).
+
+\subsection{Training procedure}
+Inputs are standardised to zero mean and unit variance; the SVR and the network also use a standardised target. One hyper-parameter per model is chosen as the value with the lowest MAE on the validation set (Table~\ref{tab:hyper}); the model is then trained once on the training set and evaluated once on the test set. All models come from scikit-learn~\cite{sklearn} with the random seed fixed to 42.
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\input{tables/t_hyper.tex}
+\caption{Hyper-parameter grid and the value selected on the validation set for each problem.}
+\label{tab:hyper}
+\end{table}
+
+\subsection{Metrics and protocols}
+With true values $y_i$ and predictions $\hat y_i$ on $n$ test samples we report the mean absolute error $\mathrm{MAE}=\frac1n\sum|y_i-\hat y_i|$, the maximum absolute error, the mean relative error $\frac1n\sum|y_i-\hat y_i|/|y_i|\times100\%$, and the coefficient of determination $R^2=1-\sum(y_i-\hat y_i)^2/\sum(y_i-\bar y)^2$. Classification accuracy, the fraction of exactly correct predictions, is undefined for continuous targets because an exact match essentially never occurs. We therefore also report an accuracy analogue, the \emph{accuracy within a tolerance}: the percentage of test samples whose relative error is at most 1\% (5\% for extrapolation).
+
+We run three protocols. \textbf{Interpolation:} the random 70/15/15 split above. \textbf{Repeated splits:} five different random 70/15/15 splits of the pooled data, with the hyper-parameters of Table~\ref{tab:hyper} kept fixed, to measure spread. \textbf{Extrapolation:} training on $W/h<7$, validation on $7\le W/h<8$ and test on $8\le W/h\le10$ (2,177 line and 2,248 patch test samples), so that the test inputs lie outside the training range.
+
+\section{Experiments}
+\subsection{Interpolation on random test data}
+\begin{table*}[!t]
+\centering\small
+\setlength{\tabcolsep}{3.2pt}
+\input{tables/t_interp.tex}
+\caption{Test-set results on randomly split data (1,500 test samples per problem). ``$\le$1\%'' is the accuracy: the percentage of test predictions whose relative error is at most 1\%. Best value per column in bold.}
+\label{tab:interp}
+\end{table*}
+Table~\ref{tab:interp} lists the test results. Linear regression is clearly the weakest model: it explains only 82\% (line) and 89\% (patch) of the variance and only 2.1\% and 7.8\% of its predictions fall within 1\% of the truth, because both $Z_0$ and $f_r$ are curved functions of the inputs (Fig.~\ref{fig:curves}a). Polynomial regression and SVR reduce its MAE by roughly 50 to 100 times and reach $R^2>0.9999$; 99.3\% (polynomial) and 98.8\% (SVR) of the $Z_0$ predictions, and 99.8\% and 99.9\% of the $f_r$ predictions, are within 1\%. The random forest (94.9\% within 1\% for $Z_0$) and the neural network (87.1\%) are good for the line but clearly worse for the patch (53.8\% and 71.4\%), where there are four inputs. The decision tree is least accurate among the non-linear models because its piecewise-constant output cannot follow a smooth curve exactly.
+
+The largest relative error of the best model occurs at the lowest impedance: for polynomial regression it is 4.0\% at $W/h\approx10$, $\epsilon_r\approx11.9$, where $Z_0=9.1\,\Omega$. Its median relative error is 0.16\% and the 99th percentile is 0.85\%, so large relative errors are rare and confined to the low-$Z_0$ corner of the input space.
+
+\subsection{Repeated random splits}
+\begin{table*}[!t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\input{tables/t_repeat.tex}
+\caption{Mean $\pm$ standard deviation over five random 70/15/15 splits (hyper-parameters fixed to Table~\ref{tab:hyper}).}
+\label{tab:repeat}
+\end{table*}
+Table~\ref{tab:repeat} shows that the ranking of Table~\ref{tab:interp} is stable. The standard deviation of the mean relative error is below 0.01 percentage points for polynomial regression and SVR on both problems, and the gaps between model families are many times larger than the spread. The neural network varies most between splits (mean error $0.475\pm0.075\%$ for $Z_0$), which is expected for a model trained by stochastic optimisation. Note that the hyper-parameters were selected on the first split, so these runs are slightly optimistic for every model.
+
+\subsection{Error distribution}
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\input{tables/t_third.tex}
+\caption{Mean relative error (\%) in the lower, middle and upper third of the target range ($Z_0$ or $f_r$) on the test set.}
+\label{tab:third}
+\end{table}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_err.png}
+\caption{Median, 95th and 99th percentile of the relative error on the random test set (log scale) for (a) the line and (b) the patch.}
+\label{fig:err}
+\end{figure}
+\begin{table*}[!t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\input{tables/t_err.tex}
+\caption{Percentiles of the relative error (\%) on the random test set: median, 95th, 99th percentile and maximum.}
+\label{tab:err}
+\end{table*}
+A mean error hides the tail, so Table~\ref{tab:err} and Fig.~\ref{fig:err} give percentiles of the relative error. Polynomial regression has the smallest typical error (median 0.16\% for $Z_0$, 0.064\% for $f_r$), but SVR has the tighter tail: its maximum relative error is 2.4\% for $Z_0$ and 1.5\% for $f_r$, against 4.0\% and 2.5\% for polynomial regression. If the worst case matters more than the average, SVR is therefore the safer choice; no model reached a maximum below 1\% on either problem.
+
+Table~\ref{tab:third} splits the test set into thirds of the target range. For the polynomial and SVR models the relative error is largest in the lower third (low impedance, low frequency), for example 0.29\% against 0.14\% for polynomial regression on $Z_0$, as expected when the same absolute error is divided by a small value. The decision tree and the random forest show the opposite trend on both problems (tree: 0.68\% in the lower and 1.27\% in the upper third for $Z_0$), because the target changes fastest where W/h is small and piecewise-constant predictions there need many splits. Linear regression has errors of 26\%, 19\% and 12\% in the three thirds of $Z_0$, so it is poor everywhere.
+
+\subsection{Extrapolation to an unseen W/h range}
+\begin{table*}[!t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\input{tables/t_extrap.tex}
+\caption{Errors on the unseen range $8\le W/h\le10$ after training on $W/h<7$. ``$\le$5\%'' is the percentage of predictions within 5\% relative error. A negative $R^2$ means the model is worse than always predicting the mean of the test values. Best value per column in bold.}
+\label{tab:extrap}
+\end{table*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig_curves.png}
+\caption{Predicted $Z_0$ versus $W/h$ at $\epsilon_r=6$ for models trained (a) on a random 70\% of the data and (b) only on $W/h<7$. The shaded band is the unseen test range. In (a) all curved models lie on the formula; in (b) the polynomial and SVR curves diverge upward, the forest and tree flatten, and only the neural network stays near the formula.}
+\label{fig:curves}
+\end{figure*}
+Table~\ref{tab:extrap} and Fig.~\ref{fig:curves}b show a different picture. For the line, polynomial regression, the best interpolating model, has the largest error (mean 157\%) because a degree-6 polynomial oscillates outside the region it was fitted on. Trees and forests can only return values seen in training, so they flatten out at the end of the training range (mean error about 24\%). The SVR levels off and then bends away because its radial-basis kernel loses influence far from the training data. The neural network is the only model with a positive $R^2$ for $Z_0$ (0.867, with 37.7\% of predictions within 5\%); its mean error of 8.4\% is three times smaller than that of the next best model. For the patch, differences are smaller because $f_r$ varies slowly with W/h in this range: the neural network, random forest and polynomial regression are comparable (2.0 to 3.1\% mean error, about 90\% within 5\%), while the SVR and the decision tree are worse.
+
+The neural-network result depends on the random initialisation. Over five seeds its $Z_0$ extrapolation error ranges from 4.6\% to 8.1\% (mean $5.8\pm1.3\%$; the 8.4\% of Table~\ref{tab:extrap} comes from seed 42), and its $f_r$ error from 1.5\% to 2.4\% ($1.9\pm0.4\%$). All values are far below those of the other model families for $Z_0$, but they show that extrapolation is a fragile property and that single-run comparisons should be interpreted with care.
+
+\subsection{Data efficiency}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig_extra.png}
+\caption{(a) Mean relative error on the test set versus the number of training samples for the line ($Z_0$). (b) Mean relative error of polynomial regression versus degree for both problems.}
+\label{fig:extra}
+\end{figure*}
+Fig.~\ref{fig:extra}a shows the learning curves for $Z_0$. Polynomial regression is the most data-efficient: with only 50 training samples its mean error is 0.47\%, and with 200 it reaches 0.19\%, the same as with 7,000. SVR needs about 200 samples to reach 0.46\% and then improves slowly to 0.35\%. The neural network (2.5\% at 50 samples, 2.1\% at 200, 0.53\% at 7,000), the random forest (7.8\%, 3.3\%, 0.36\%) and the decision tree (9.9\%, 5.6\%, 0.95\%) keep improving with more data, so they would benefit most from a larger training set. Linear regression stays at about 19\% regardless of the data size, a sign of model bias rather than a lack of data.
+
+\subsection{Ablation studies}
+\begin{table}[t]
+\centering\small
+\input{tables/t_inputs.tex}
+\caption{Mean relative error (\%) for the line with and without the $\epsilon_r$ input.}
+\label{tab:inputs}
+\end{table}
+\begin{table}[t]
+\centering\small
+\input{tables/t_nn.tex}
+\caption{Mean relative error of the neural network versus hidden-layer layout (test set).}
+\label{tab:nn}
+\end{table}
+\textbf{Polynomial degree.} The mean error of polynomial regression falls steadily with degree (Fig.~\ref{fig:extra}b): for $Z_0$ from 19\% (degree 1) to 0.19\% (degree 6) and 0.0056\% (degree 10). Our grid stopped at degree 6, so the polynomial results in the main tables are conservative for the interpolation task; higher degrees would make them even better, but they would also oscillate more strongly outside the training range.
+
+\textbf{Network size.} Table~\ref{tab:nn} shows that small networks underfit (6.3\% for four hidden units on $Z_0$) and that accuracy improves with width and depth until the $(64,64)$ layout, after which adding a third layer gives no clear benefit.
+
+\textbf{Input features.} Removing the $\epsilon_r$ input from the line models raises the mean error of every model to between 17\% and 24\% (Table~\ref{tab:inputs}), for example from 0.19\% to 18.6\% for polynomial regression. All inputs are therefore necessary, and the good results of Table~\ref{tab:interp} are not caused by W/h alone.
+
+\subsection{Computational cost and checkpoints}
+\begin{table*}[!t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\input{tables/t_cost.tex}
+\caption{Training time, batch prediction time per sample and checkpoint size on the line and patch data (1 CPU core).}
+\label{tab:cost}
+\end{table*}
+Table~\ref{tab:cost} lists training and prediction cost. All models except the forest and SVR train in under one second on one CPU core; SVR takes 3.7\,s (line) and 7.8\,s (patch) and the forest 1.6\,s and 2.6\,s. Batch prediction takes between 0.8 and 3.1\,$\mu$s per sample for the linear, polynomial, tree and neural-network models, 6 to 20\,$\mu$s for SVR and about 61\,$\mu$s for the forest. These timings were measured on a shared CPU in a cloud environment and are indicative only; we did not time HFSS or ADS runs, so we make no claim about the speed-up over full-wave simulation. Fully trained checkpoints of five of the six models are tiny (below 0.3\,MB each). The random-forest checkpoints are 32 to 34\,MB and are not kept in the repository (Sec.~8.5).
+
+\subsection{Predicting individual designs}
+\begin{table*}[!t]
+\centering\small
+\input{tables/t_designs.tex}
+\caption{Predictions for six individual designs inside the training range, made with the saved checkpoints.}
+\label{tab:designs}
+\end{table*}
+The large test sets exist to establish accuracy; the intended use of a trained surrogate is to predict one design at a time. Table~\ref{tab:designs} shows six single designs predicted from the saved checkpoints with \texttt{src/predict\_single.py}. For example, for a line with $W/h=2$ and $\epsilon_r=4.4$ the formula gives $48.89\,\Omega$, polynomial regression $48.89\,\Omega$ and SVR $48.80\,\Omega$, whereas the linear model gives $43.85\,\Omega$. For the patch with $W=12$\,mm, $L=9$\,mm, $h=1.6$\,mm and $\epsilon_r=4.4$ the formula gives 7422\,MHz, polynomial regression 7428\,MHz and SVR 7413\,MHz.
+
+\section{Discussion and Limitations}
+\textbf{Which model should be used?} Inside the range covered by the training data, polynomial regression and SVR are the best choice: they are accurate, fast, need little data and are stable across splits. If designs may fall outside the training range, the neural network was the most reliable for the line in our experiment, although its extrapolation depends on the random initialisation; in every case the requested geometry should be checked against the training range before the surrogate is trusted. For the patch with four inputs, the neural network and random forest are comparable outside the range.
+
+\textbf{When does a surrogate pay off?} Because our data come from analytical formulas that are already fast and exact, the surrogates here bring no speed advantage over the formulas themselves. The study shows that the approach works and which model suits which situation. The benefit appears when training data come from slow solvers or measurements: a few hundred HFSS or ADS runs build the model once, and every later design is evaluated in microseconds, which enables large sweeps and optimisation.
+
+\textbf{Limitations.} (1) The data are synthetic and noise-free, computed from approximate formulas; the near-perfect fits show that the models can reproduce a smooth formula, not that they match real hardware. (2) We have not compared the surrogates with HFSS or ADS results; this is the most important next step. (3) The patch dimensions $L$ and $h$ were chosen by us. (4) Hyper-parameter grids are small (polynomial degrees only up to six) and the repeated splits reuse hyper-parameters selected on the first split. (5) In the extrapolation experiment the validation range ($7\le W/h<8$) lies next to the training range, which favours flexible models during tuning, and a single extrapolation split was used. (6) Timings come from a single shared CPU.
+
+\section{Reproducibility}
+\subsection{Reproducibility statement}
+\emph{We declare that every table and figure in this report was produced by the code in the repository\footnote{\repo}, that no external data and no pretrained models were used, and that all results can be regenerated with the command \texttt{python reproduce.py} in the environment described below. Random seeds are fixed (global seed 42; seeds 0--4 for the repeated splits), the data are generated by a released script, and SHA-256 checksums of all data and result files are stored in \texttt{results/checksums\_sha256.txt}. Small numerical differences may occur with other library versions or hardware; the ranking of the models was stable across five random splits.}
+
+\subsection{Environment}
+Results were produced with Python 3.12.3, NumPy 2.5.4, pandas 3.0.6, scikit-learn 1.9.1, matplotlib 3.11.2, joblib 1.6.0 and SciPy 1.18.1 on Linux (one core of an Intel Xeon @ 2.30\,GHz, 3\,GB RAM; no GPU). The exact versions are pinned in \texttt{requirements.txt} (pip) and \texttt{environment.yml} (conda). The whole pipeline takes on the order of ten minutes on this machine. A second run in a clean directory on the same machine reproduced all twelve checksummed data and result files, the extrapolation, ablation and error-analysis files, and all ten saved checkpoints bit-identically; only wall-clock timings change between runs, so they are stored separately (\texttt{results/timing\_*.csv}) and are not checksummed.
+
+\subsection{Repository structure}
+{\scriptsize
+\begin{verbatim}
+README.md  REPRODUCIBILITY.md  COMMITS.md
+requirements.txt  environment.yml
+reproduce.py            # runs everything
+src/   common.py generate_data.py
+       train_models.py extrapolation_test.py
+       extra_experiments.py error_analysis.py
+       save_checkpoints.py predict_single.py
+       example_designs.py make_report_figure.py
+       make_report_tables.py make_checksums.py
+data/        # 6 small CSV files (<1 MB)
+results/     # tables, figures, checksums
+checkpoints/ # saved models + CHECKPOINTS.md
+report/      # this report (LaTeX, PDF)
+poster/  scripts/  docs/
+\end{verbatim}}
+
+\subsection{How to reproduce}
+\begin{enumerate}\itemsep0pt\topsep2pt
+\item \texttt{git clone} the repository and \texttt{cd} into it.
+\item \texttt{pip install -r requirements.txt} (or \texttt{conda env create -f environment.yml}).
+\item \texttt{python reproduce.py} runs, in order: data generation, six-model training, extrapolation, repeated runs/learning curves/ablations, error analysis, checkpoints, example designs, figures, report tables and checksums. Each step can also be run alone, e.g. \texttt{python src/train\_models.py}.
+\item Compare \texttt{results/checksums\_sha256.txt} with the released file; the LaTeX tables are rebuilt from the result files with \texttt{python src/make\_report\_tables.py}.
+\item Predict a single design: \texttt{python src/predict\_single.py line --wh 5 --er 4.4}.
+\end{enumerate}
+
+\subsection{Checkpoints and data}
+Checkpoints of all models are produced by \texttt{src/save\_checkpoints.py} and listed with sizes and hashes in \texttt{checkpoints/CHECKPOINTS.md}. The linear, polynomial, tree, SVR and neural-network checkpoints are below 0.3\,MB each and are included in the repository. The random-forest checkpoints (31.9\,MB for the line, 33.6\,MB for the patch) are not included: they are more than a hundred times larger than the others, and they can be recreated by one command with identical settings (training one forest takes 1.6 to 2.6\,s, Table~\ref{tab:cost}), so storing them in the repository would add size without adding information. No pretrained or externally hosted checkpoints are used. The datasets total less than 1\,MB and are included; they are regenerated bit-identically by \texttt{src/generate\_data.py}.
+
+\subsection{Commit history}
+The repository history (short hash and UTC commit time) is generated by \texttt{scripts/make\_commit\_table.py} from \texttt{git log} and reproduced here.
+
+\begin{table}[h]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\IfFileExists{commit_table.tex}{\input{commit_table.tex}}{\textit{(commit table to be inserted after the repository commits are made)}}
+\caption{Commit hashes, timestamps and messages of the repository.}
+\label{tab:commits}
+\end{table}
+
+\section{Conclusion}
+We compared six regression models as surrogates for microstrip line impedance and patch antenna resonant frequency. Linear regression is inadequate for these curved relationships. Polynomial regression and SVR are the most accurate, data-efficient and stable on randomly split data, with mean errors below 0.4\% and at least 98.8\% of predictions within 1\%, but they fail when asked to extrapolate, where a neural network was most reliable for the line. Ablations show that every input matters and that polynomial results improve further with degree. All results are reproducible with a pinned environment and a single command. Future work will validate the surrogates against ADS and HFSS results, add noisy and measured data, and extend the study to other planar transmission lines.
+
+{\small
+\begin{thebibliography}{9}\itemsep0pt\parsep0pt
+\bibitem{gupta} K. C. Gupta and R. Garg, \emph{Microstrip Lines and Slotlines}. Artech, 1979, pp. 43--50.
+\bibitem{balaji} B. Balaji and S. Raghavan, ``Using machine learning to predict characteristics of microstrip line and microstrip patch antenna,'' arXiv:2406.04357, 2024.
+\bibitem{singh} B. K. Singh, ``Design of rectangular microstrip patch antenna based on artificial neural network algorithm,'' in \emph{Proc. 2nd Int. Conf. on SPIN}, 2015.
+\bibitem{naser} M. Naser-Moghaddasi, P. D. Barjoei, and A. Naghsh, ``A heuristic artificial neural network for analyzing and synthesizing rectangular microstrip antenna,'' \emph{IJCSNS Int. J. Comput. Sci. Netw. Secur.}, vol. 7, no. 12, 2007.
+\bibitem{sklearn} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{breiman} L. Breiman, ``Random forests,'' \emph{Mach. Learn.}, vol. 45, no. 1, pp. 5--32, 2001.
+\bibitem{smola} A. J. Smola and B. Sch\"olkopf, ``A tutorial on support vector regression,'' \emph{Stat. Comput.}, vol. 14, no. 3, pp. 199--222, 2004.
+\bibitem{rumelhart} D. E. Rumelhart, G. E. Hinton, and R. J. Williams, ``Learning representations by back-propagating errors,'' \emph{Nature}, vol. 323, pp. 533--536, 1986.
+\end{thebibliography}}
+\end{document}

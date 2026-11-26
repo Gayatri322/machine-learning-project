@@ -1,0 +1,15 @@
+\begin{tabular}{@{}lccccc@{\hspace{1.2em}}ccccc@{}}
+\toprule
+ & \multicolumn{5}{c}{Microstrip line $Z_0$} & \multicolumn{5}{c}{Patch antenna $f_r$}\\
+\cmidrule(r{1.0em}){2-6}\cmidrule(l){7-11}
+Model & MAE & Max err & Mean err & $R^2$ & $\le$1\% & MAE & Max err & Mean err & $R^2$ & $\le$1\%\\
+ & ($\Omega$) & ($\Omega$) & (\%) & & (\%) & (MHz) & (MHz) & (\%) & & (\%)\\
+\midrule
+Linear regression & 4.12 & 38.75 & 19.1 & 0.81815 & 2.1 & 544.8 & 5816 & 9.11 & 0.89080 & 7.8\\
+Polynomial & \textbf{0.042} & 0.897 & \textbf{0.19} & \textbf{0.99998} & \textbf{99.3} & \textbf{5.42} & \textbf{206.9} & \textbf{0.088} & \textbf{0.99998} & 99.8\\
+Decision tree & 0.273 & 3.76 & 0.95 & 0.99866 & 64.3 & 206.8 & 2300 & 2.98 & 0.98240 & 22.8\\
+Random forest & 0.110 & 3.41 & 0.36 & 0.99970 & 94.9 & 90.82 & 1569 & 1.29 & 0.99575 & 53.8\\
+SVR (RBF) & 0.073 & \textbf{0.841} & 0.35 & 0.99996 & 98.8 & 11.10 & 236.1 & 0.19 & 0.99996 & \textbf{99.9}\\
+Neural network & 0.139 & 5.61 & 0.53 & 0.99947 & 87.1 & 48.74 & 833.2 & 0.76 & 0.99904 & 71.4\\
+\bottomrule
+\end{tabular}

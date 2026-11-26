@@ -1,0 +1,14 @@
+\begin{tabular}{@{}lcccc@{\hspace{1.4em}}cccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Microstrip line $Z_0$} & \multicolumn{4}{c}{Patch antenna $f_r$}\\
+\cmidrule(r{1.2em}){2-5}\cmidrule(l){6-9}
+Model & Median & 95th & 99th & Max & Median & 95th & 99th & Max\\
+\midrule
+Linear regression & 16.2 & 51.2 & 96.9 & 131 & 7.31 & 25.5 & 41.5 & 73.6\\
+Polynomial & 0.16 & 0.43 & 0.85 & 4.00 & 0.064 & 0.23 & 0.45 & 2.48\\
+Decision tree & 0.72 & 2.75 & 4.00 & 7.37 & 2.44 & 7.77 & 11.3 & 17.0\\
+Random forest & 0.27 & 1.01 & 1.85 & 3.78 & 0.91 & 3.76 & 5.74 & 10.2\\
+SVR (RBF) & 0.30 & 0.83 & 1.02 & 2.41 & 0.15 & 0.46 & 0.62 & 1.54\\
+Neural network & 0.43 & 1.31 & 1.93 & 6.22 & 0.63 & 1.93 & 2.72 & 4.71\\
+\bottomrule
+\end{tabular}
