@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+.ipynb_checkpoints/
+results/.stage1_done
+results/log_*.txt
+*.aux
+*.log
+*.out
+# large checkpoints are never committed (see checkpoints/CHECKPOINTS.md)
+checkpoints/*random_forest*.joblib
