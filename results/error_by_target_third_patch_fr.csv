@@ -1,0 +1,7 @@
+Model,lower,middle,upper
+Linear regression,11.54639,9.1055,6.6713
+Polynomial regression,0.11064,0.0737,0.0782
+Decision tree,2.21665,2.82398,3.90849
+Random forest,0.99669,1.14829,1.72292
+SVR (RBF),0.24784,0.16714,0.14616
+Neural network,0.8658,0.65348,0.76138

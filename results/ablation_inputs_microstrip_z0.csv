@@ -1,0 +1,13 @@
+Model,Inputs,MAE,Mean %err,R2
+Linear regression,W/h and eps_r,4.1223,19.07209,0.81815
+Linear regression,W/h only,5.67379,24.2277,0.65574
+Polynomial regression,W/h and eps_r,0.04204,0.18926,0.99998
+Polynomial regression,W/h only,4.56511,18.59935,0.78824
+Decision tree,W/h and eps_r,0.27303,0.95137,0.99866
+Decision tree,W/h only,5.26428,21.67688,0.6834
+Random forest,W/h and eps_r,0.10974,0.3637,0.9997
+Random forest,W/h only,5.11618,21.31258,0.71333
+SVR (RBF),W/h and eps_r,0.07309,0.35241,0.99996
+SVR (RBF),W/h only,4.48752,16.98367,0.76289
+Neural network,W/h and eps_r,0.13894,0.52859,0.99947
+Neural network,W/h only,4.51284,18.07392,0.77768

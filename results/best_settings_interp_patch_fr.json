@@ -1,0 +1,11 @@
+{
+ "Linear regression": null,
+ "Polynomial regression": 6,
+ "Decision tree": null,
+ "Random forest": null,
+ "SVR (RBF)": 100,
+ "Neural network": [
+  64,
+  64
+ ]
+}

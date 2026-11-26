@@ -1,0 +1,7 @@
+Model,Train time (s),Predict (us/sample)
+Linear regression,0.0032,0.77502
+Polynomial regression,0.00763,1.05413
+Decision tree,0.01216,0.95193
+Random forest,1.59585,61.40645
+SVR (RBF),3.70181,5.66355
+Neural network,0.53978,2.04674
