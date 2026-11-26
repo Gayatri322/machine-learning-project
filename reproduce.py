@@ -1,27 +1,24 @@
-# =====================================================================
-#  reproduce.py - one command that reproduces every result in the project
-#  Run:  python reproduce.py
-#  Needs: pip install -r requirements.txt
-#  Run it from the repository folder (the one that contains this file).
-# =====================================================================
+"""One command that reproduces every result of the project:   python reproduce.py
+Run from the repository root.  Needs:  pip install -r requirements.txt   (about 10 minutes)."""
 import subprocess, sys, time
+from pathlib import Path
 
-STEPS = [
-    ("1/4  Generate the datasets (data/*.csv)",         "generate_data.py"),
-    ("2/4  Train and compare the six models",           "train_models.py"),
-    ("3/4  Extrapolation test (train W/h<7, test 8-10)", "extrapolation_test.py"),
-    ("4/4  Draw the figure used in the report",         "make_report_figure.py"),
-]
-
-for title, script in STEPS:
-    print(f"\n{'=' * 70}\n{title}\n{'=' * 70}", flush=True)
+ROOT = Path(__file__).resolve().parent
+STEPS = [("Generate datasets (data/*.csv)", "generate_data.py"),
+         ("Train and compare the six models", "train_models.py"),
+         ("Extrapolation test (train W/h<7, test 8-10)", "extrapolation_test.py"),
+         ("Repeated runs, learning curve, ablations", "extra_experiments.py"),
+         ("Error analysis (percentiles, error by target range)", "error_analysis.py"),
+         ("Save model checkpoints", "save_checkpoints.py"),
+         ("Predict example single designs", "example_designs.py"),
+         ("Draw report figures", "make_report_figure.py"),
+         ("Build the LaTeX tables of the report", "make_report_tables.py"),
+         ("Write SHA-256 checksums", "make_checksums.py")]
+for i, (title, script) in enumerate(STEPS, 1):
+    print(f"\n{'=' * 70}\n{i}/{len(STEPS)}  {title}\n{'=' * 70}", flush=True)
     t0 = time.time()
-    # run each script with the same Python that is running this file
-    result = subprocess.run([sys.executable, script])
-    if result.returncode != 0:
-        print(f"\nSTOPPED: {script} failed. Read the error message above.")
-        sys.exit(result.returncode)
+    r = subprocess.run([sys.executable, str(ROOT / "src" / script)], cwd=ROOT)
+    if r.returncode != 0:
+        sys.exit(f"\nSTOPPED: {script} failed. Read the error message above.")
     print(f"-- finished {script} in {time.time() - t0:.0f} s")
-
-print("\nAll done. New files: results_*.csv, errors_*.png, "
-      "predicted_vs_actual_*.png, curve_microstrip.png, fig_curves.png")
+print("\nAll done. See results/, checkpoints/ and report/.")
